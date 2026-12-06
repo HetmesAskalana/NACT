@@ -1,0 +1,27 @@
+{
+    "name": "nact-frontend",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite --host 0.0.0.0",
+        "build": "vue-tsc && vite build",
+        "preview": "vite preview --host 0.0.0.0",
+        "test:session-races": "node --experimental-vm-modules scripts/session-races.mjs",
+        "previews:passkey-flow": "node scripts/passkey-flow-html-previews.mjs"
+    },
+    "dependencies": {
+        "@vicons/ionicons5": "^0.13.0",
+        "naive-ui": "^2.43.1",
+        "pinia": "^2.3.1",
+        "vue": "^3.5.42",
+        "vue-router": "^4.5.0"
+    },
+    "devDependencies": {
+        "@types/katex": "^0.16.8",
+        "@vitejs/plugin-vue": "^5.2.1",
+        "typescript": "^5.7.3",
+        "vite": "^6.0.7",
+        "vue-tsc": "^3.3.8"
+    }
+}

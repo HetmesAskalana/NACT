@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$ROOT/clients/nactcli"
+OUT="$ROOT/dist/resources/nactcli"
+mkdir -p "$OUT"
+STAGE=$(mktemp -d "$OUT/.nactcli-sync.XXXXXX")
+trap 'rm -rf "$STAGE"' 0 1 2 15
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$STAGE/nactcli" .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$STAGE/nactcli.exe" .
+chmod 0755 "$STAGE/nactcli"
+chmod 0644 "$STAGE/nactcli.exe"
+VERSION=$(go run . --version)
+go run ./cmd/release-manifest "$STAGE" "$VERSION" "${NACT_CLIENT_MINIMUM_VERSION:-$VERSION}" >"$STAGE/release.json"
+mv -f "$STAGE/nactcli" "$OUT/nactcli"
+mv -f "$STAGE/nactcli.exe" "$OUT/nactcli.exe"
+mv -f "$STAGE/release.json" "$OUT/release.json"
+cd "$OUT"
+sha256sum nactcli nactcli.exe release.json >manifest.sha256.tmp
+mv -f manifest.sha256.tmp manifest.sha256
+echo "NACT Client binaries synced to $OUT"

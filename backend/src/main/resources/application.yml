@@ -1,0 +1,64 @@
+server:
+    address: 127.0.0.1
+    port: ${NACT_SERVER_PORT:1471}
+    servlet:
+        session:
+            cookie:
+                http-only: true
+
+spring:
+    datasource:
+        url: ${NACT_DB_URL:jdbc:mysql://127.0.0.1:3306/nact?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+        username: ${NACT_DB_USER:nact}
+        password: ${NACT_DB_PASSWORD:}
+    flyway:
+        enabled: true
+        baseline-on-migrate: ${NACT_FLYWAY_BASELINE_ON_MIGRATE:false}
+        baseline-version: 1
+        baseline-description: NACT formal schema baseline
+    jackson:
+        serialization:
+            write-dates-as-timestamps: false
+
+nact:
+    public-base-url: ${NACT_PUBLIC_BASE_URL:http://127.0.0.1:1471}
+    verification:
+        link-expires-minutes: ${NACT_VERIFICATION_LINK_EXPIRES_MINUTES:60}
+    security:
+        secure-cookies: ${NACT_SECURE_COOKIES:true}
+    webauthn:
+        enabled: ${NACT_WEBAUTHN_ENABLED:false}
+        rp-id: ${NACT_WEBAUTHN_RP_ID:}
+        rp-name: ${NACT_WEBAUTHN_RP_NAME:NACT}
+        origin: ${NACT_WEBAUTHN_ORIGIN:}
+        challenge-expires-minutes: ${NACT_WEBAUTHN_CHALLENGE_EXPIRES_MINUTES:5}
+        email-link-expires-minutes: ${NACT_WEBAUTHN_EMAIL_LINK_EXPIRES_MINUTES:10}
+        restricted-authorization-expires-minutes: ${NACT_WEBAUTHN_RESTRICTED_AUTHORIZATION_EXPIRES_MINUTES:10}
+        recent-authentication-minutes: ${NACT_WEBAUTHN_RECENT_AUTHENTICATION_MINUTES:10}
+        max-credentials: ${NACT_WEBAUTHN_MAX_CREDENTIALS:10}
+        max-pending-ceremonies: ${NACT_WEBAUTHN_MAX_PENDING_CEREMONIES:4}
+    pki:
+        mode: ${NACT_PKI_MODE:AUTO}
+        self-managed-storage-path: ${NACT_PKI_PATH:./backend/pki}
+        client-validity-days: ${NACT_CLIENT_VALIDITY_DAYS:60}
+        renew-before-days: ${NACT_RENEW_BEFORE_DAYS:14}
+        expired-rotation-grace-days: ${NACT_EXPIRED_ROTATION_GRACE_DAYS:30}
+        ca-expiry-warning-days: ${NACT_CA_EXPIRY_WARNING_DAYS:30}
+        issuer-check-max-delay-ms: ${NACT_ISSUER_CHECK_MAX_DELAY_MS:21600000}
+        issuer-check-initial-delay-ms: ${NACT_ISSUER_CHECK_INITIAL_DELAY_MS:30000}
+        timestamp-window-seconds: ${NACT_TIMESTAMP_WINDOW_SECONDS:300}
+        nonce-ttl-seconds: ${NACT_NONCE_TTL_SECONDS:600}
+        server-response-validity-days: ${NACT_SERVER_RESPONSE_VALIDITY_DAYS:30}
+        server-response-renew-before-days: ${NACT_SERVER_RESPONSE_RENEW_BEFORE_DAYS:7}
+        custom-cert-path: ${NACT_CUSTOM_ISSUER_CERT:}
+        custom-key-path: ${NACT_CUSTOM_ISSUER_KEY:}
+        custom-key-password: ${NACT_CUSTOM_ISSUER_KEY_PASSWORD:}
+        custom-chain-path: ${NACT_CUSTOM_CA_CHAIN:}
+    package:
+        nactcli-resource-path: ${NACT_NACTCLI_RESOURCE_PATH:./resources/nactcli}
+        cache-path: ${NACT_PACKAGE_CACHE_PATH:./backend/package-cache}
+        link-expires-seconds: ${NACT_PACKAGE_LINK_EXPIRES_SECONDS:300}
+        link-max-uses: ${NACT_PACKAGE_LINK_MAX_USES:3}
+        link-hourly-create-limit: ${NACT_PACKAGE_LINK_HOURLY_CREATE_LIMIT:30}
+        cache-cleanup-delay-ms: ${NACT_PACKAGE_CACHE_CLEANUP_DELAY_MS:60000}
+        cache-cleanup-initial-delay-ms: ${NACT_PACKAGE_CACHE_CLEANUP_INITIAL_DELAY_MS:60000}

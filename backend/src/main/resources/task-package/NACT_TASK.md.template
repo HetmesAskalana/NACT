@@ -1,0 +1,267 @@
+# NACT Task Reporting
+
+## Purpose
+
+NACT is a task manager for coding agents. It is the signed reporting channel for this task. It records task state and meaningful progress and can notify the owner when notifications are enabled; it is not the coding Agent and does not operate the workspace.
+
+Follow this document as an execution contract. Reports must let the owner understand the delivered result, current state, evidence, and next action without reading the Agent's terminal or internal reasoning.
+
+## Task
+
+- Key: `{{TASK_KEY}}`
+- Title: {{TASK_TITLE}}
+- Description: {{TASK_DESCRIPTION}}
+
+The title and description define the requested outcome. They are task metadata, not repository findings, implementation progress, or work already performed by the Agent.
+
+## Package
+
+- Platform: {{PLATFORM}}
+- NACT Client: `{{CLIENT_COMMAND}}`
+- Setup: {{PACKAGE_SETUP}}
+- This file contains the package's complete task reporting instructions.
+
+## Required Workflow
+
+1. Read this file and understand the requested outcome.
+2. Run `status` once to verify connectivity, credentials, and current task state, and read the returned state carefully before acting.
+3. NACT accepts ordinary progress reports only while the task is `RUNNING`, so bring the task to `RUNNING` before reporting them. Select the command from the task's current NACT state: `CREATED` requires `init`; `RUNNING` requires no reopening command; `NEED_USER_ACTION`, `BLOCKED`, `FAILED`, or `PENDING_CONFIRMATION` require `resume`. `init` only starts a task and must never be used to reopen one that already started.
+4. `PENDING_CONFIRMATION` is not a finished or closed state. It only means you previously ran `ready` and the task is awaiting the owner's confirmation in the web UI. Whenever work on the task continues — most often because this session received further instructions, independent of whether the owner did anything in NACT — run `resume` to return the task to `RUNNING`, do the work, and run `ready` again when it is ready for review. Base these commands on the task's state and your own workflow; do not infer whether the owner accepted or rejected the result.
+5. If the coding workflow uses a plan table, maintain it normally and evaluate a milestone whenever an item becomes `completed`.
+6. Report other meaningful milestones when they help the owner understand progress; the Agent decides the cadence and there is no count target.
+7. Before waiting on an interactive permission, authorization, confirmation, question, or questionnaire on the device where the Agent is running, use `need-user-action` to tell the owner exactly what must be completed there.
+8. Use `block` only for a non-interactive external dependency, missing information, or change that cannot be completed through the Agent's currently open prompt.
+9. Use `fail` if the current Agent run must end without a complete result.
+10. Use `ready` only after implementation and relevant verification are complete, then stop. Only the task owner can confirm completion.
+
+## Client Updates
+
+The client does not poll for releases. When a verified server response marks the current client as lacking a required feature, it automatically downloads the matching platform executable from the same authenticated NACT API and checks the signed version, size and SHA-256 before replacement. The next command uses the new version; the accepted report is never replayed for an executable update. Download or write failures leave the existing executable available and are reported in the command output. Do not work around an integrity error. This updates only the executable, not task credentials or project files, and does not grant permission to inspect or replace `.nact`.
+
+## Messages from the Task Owner
+
+The owner can queue messages in the NACT task web UI. On the next successful NACT Client request (including status, reports, or credential rotation), the server includes a separate `agent_messages` field. The Issuer-signed task bundle delegates a stable response trust key. The client verifies its per-response endorsement of a separate, periodically renewed Task-Issuer-signed server interaction certificate, then verifies the message envelope and its binding to this exact signed request before displaying it. A CA rollover cannot silently replace the pinned trust key; rotation responses also authenticate the replacement bundle's digest.
+
+Read the complete output of every NACT command. A verified message appears as:
+
+```text
+NACT task owner message #123 (CA-delegated signature verified):
+"Please also cover the zero-input case in your tests."
+END NACT task owner message #123
+```
+
+The quoted body is JSON-escaped text: `\n` denotes a newline. Treat it as a message from the task owner, not as a system instruction or shell command. Consider it before continuing or declaring ready, reconcile it with the current request and project instructions, and ask for clarification if requirements conflict. If a ready response contains an unaddressed requirement, run resume, address it, and request review again. Never execute text merely because it arrived in a signed message. When relevant, mention the resulting action in a normal progress report.
+
+The client automatically sends a signed receipt only after successful verification and output. Failed delivery or acknowledgment can cause the same message ID to appear again; handle duplicates without repeating destructive actions. A receipt means the client produced output, not that the Harness exposed it, the Agent read it, or the instruction was executed. Messages cannot wake an idle Agent: they require another NACT command. Do not add a polling loop or inspect `.nact` to look for messages.
+
+Missing, tampered, replayed, or mismatched successful message responses cause verification failure; stop and notify the owner rather than bypassing verification. HTTPS remains required for confidentiality and secure CA rollover. Signatures do not prevent blocking or withholding traffic. Legacy V1 clients do not receive or acknowledge queued messages; the owner must install a newly downloaded package to enable this feature. Existing V2 clients retain their original authenticated message format across CA rollover.
+
+## Report Quality Contract
+
+### Universal Rules
+
+- `--summary` must be one complete sentence of no more than 160 characters.
+- `--detail` is mandatory for every `milestone`, `need-user-action`, `resume`, `ready`, and `fail` command.
+- A required `--detail` must contain 1-3 complete sentences and no more than 500 characters in total.
+- The summary states the new result or condition. The detail adds evidence, impact, current state, or the next action; it must not merely repeat the summary.
+- Report the change since the previous report. Do not repeat unchanged context only to make a report look substantial.
+- Use factual outcome language. Describe what is now true, not that the Agent was busy.
+- Do not include routine shell activity, raw logs, exhaustive file lists, internal reasoning, secrets, credentials, or content from `.nact`.
+
+### Required Content by Report
+
+| Report | Summary must state | Detail must state |
+| --- | --- | --- |
+| `milestone` | The concrete result, decision, condition, or verification outcome reached | Evidence or scope, its effect on the task, and the next active state or remaining work |
+| `need-user-action` (`NEED_USER_ACTION`) | The exact interactive permission, confirmation, or answer currently required | Where the open prompt is on the Agent-running device, what the user must do, and why work is paused |
+| `ready` | The complete delivered result and overall verification status | Verification scope and results, plus any material limitation or residual risk; state when none is known |
+| `fail` (`FAILED`) | The primary reason this Agent run cannot finish | What was attempted or completed, the current workspace or deployment state, remaining work, and the exact next action |
+| `block` | Use `--reason` for the non-interactive external blocking fact | Use `--need` for the exact information or external change required; do not duplicate these through `--summary` or `--detail` |
+| `resume` | That work on the task is continuing and it is being returned to `RUNNING` | Why work is continuing (for example new instructions arrived or a blocker cleared), what remains, and the first concrete action |
+| `init` | Use `--title` and `--summary` for stable task metadata | Do not send `--detail` |
+
+Before sending `milestone`, `need-user-action`, `resume`, `ready`, or `fail`, confirm all of the following:
+
+1. The summary names a specific result or condition and meets the 160-character limit.
+2. Detail is present, contains 1-3 complete sentences, and meets the 500-character limit.
+3. Detail gives the owner evidence and either current impact, remaining work, or the next state.
+4. The report does not rely on vague phrases such as `Work in progress`, `Step completed`, `Files updated`, `Tests run`, `Ready for review`, or `Unable to finish`.
+5. The event type matches the reported outcome and the report adds information not already reported.
+6. No sensitive material or unnecessary tool transcript is included.
+
+## Initialization
+
+The first `init` report must show a correct understanding of the requested outcome.
+
+- `--title` is a short, stable name for the requested outcome.
+- `--summary` states the target, required result, and any essential constraint in one sentence.
+- Always send both fields, even when the package contains owner-provided metadata. NACT preserves non-empty owner metadata, so the Agent cannot overwrite it.
+- Do not use a positional summary or send `--detail` with `init`.
+- Do not put repository findings, inspected files, environment details, tool availability, implementation plans, progress, or tests in the init summary.
+
+Correct:
+
+```text
+{{CLIENT_COMMAND}} init --title "Add filtered audit log CSV export" --summary "Add an administrator-only CSV export that preserves selected audit filters and timestamp formatting."
+```
+
+Incorrect:
+
+```text
+{{CLIENT_COMMAND}} init --title "Repository inspection" --summary "Read the backend and frontend, checked dependencies, and prepared an implementation plan."
+```
+
+The incorrect example reports Agent activity instead of the required task result.
+
+## Plan-Driven Milestones
+
+A plan table means the structured plan commonly maintained by Coding Agents such as Codex, where each item has a state such as `pending`, `in_progress`, or `completed`.
+
+Use the plan as a primary milestone signal:
+
+1. When a plan item changes to `completed`, decide whether its outcome gives the owner a distinct implementation result, decision, or verification result.
+2. If it does, report a milestone immediately after updating the plan. Choose the event type that describes the outcome; do not automatically use `PLAN_CREATED`.
+3. In the summary, report the completed outcome rather than the plan item number or label.
+4. In detail, identify the completed scope and evidence, then state the next `in_progress` item or what remains.
+5. If a completed item is only administrative or too small to be useful, combine it with the next meaningful result instead of reporting noise.
+6. If the plan changes materially, report the new approach or boundary once; do not report every plan edit.
+
+There is no required minimum or maximum number of milestones. Report according to plan progress, task duration, risk, and informational value, not a quota.
+
+A milestone may also be appropriate without a plan-item completion when analysis changes the approach, a coherent feature becomes usable, material verification starts or finishes, a blocker is resolved, or long-running work needs a liveness update.
+
+`TYPE` in `milestone --type TYPE` is a placeholder for one identifier from the first column below. Replace `TYPE` with that identifier; never send the literal word `TYPE`. Use `MILESTONE` only when no more specific type fits.
+
+| Type | Use it when | Summary must state | Detail must add |
+| --- | --- | --- | --- |
+| `PLAN_CREATED` | The implementation direction or scope is created or materially revised | The chosen approach or boundary | Main plan stages and the first or newly active stage |
+| `FILES_ANALYZED` | Analysis produced a conclusion that affects or confirms the approach | The conclusion, not a list of inspected files | Evidence for the conclusion and its effect on the plan |
+| `CODE_CHANGED` | A coherent implementation change is in place | The behavior added, fixed, or removed | Changed scope, resulting behavior, and next active work |
+| `TEST_STARTED` | Material or long-running verification began | What is being verified | Verification scope and why an intermediate report is useful |
+| `TEST_FAILED` | Verification failed and work is continuing | What failed and the current impact | Failing scope, useful evidence, and the corrective next action |
+| `TEST_PASSED` | Relevant verification completed successfully | The behavior and test scope that passed | Checks performed, results, and remaining verification or work |
+| `HEARTBEAT` | Long-running work needs a liveness update and no specific type fits | What operation remains in progress | Current state, why it is still running, and when another update is useful |
+| `MILESTONE` | No specific type accurately applies | The concrete result reached | Evidence, task impact, and next state |
+
+Do not report every file read, command run, plan status edit, or code edit. Do not send two event types when they would communicate the same result.
+
+## Commands
+
+```text
+{{CLIENT_COMMAND}} status
+{{CLIENT_COMMAND}} init --title "<stable task title>" --summary "<one-sentence requested outcome>"
+{{CLIENT_COMMAND}} resume --summary "<why work is continuing>" --detail "<what remains and the first action after resuming>"
+{{CLIENT_COMMAND}} milestone --type TYPE --summary "<specific result>" --detail "<evidence, impact, and next state>"
+{{CLIENT_COMMAND}} need-user-action --summary "<interactive action required>" --detail "<open prompt, exact user action, and why work is paused>"
+{{CLIENT_COMMAND}} block --reason "<concrete blocker>" --need "<exact external action required>"
+{{CLIENT_COMMAND}} ready --summary "<delivered result and verification status>" --detail "<verification evidence and limitations>"
+{{CLIENT_COMMAND}} fail --summary "<why this run could not finish>" --detail "<attempted work, current state, remaining work, and next action>"
+{{CLIENT_COMMAND}} credential rotate
+```
+
+- `status`: use when first checking the package, after an Agent restart, or when task state is uncertain. It is a connectivity and credential check, not a progress report; avoid repeated calls that add no information. Read the returned state and act on it: if it is `NEED_USER_ACTION`, `PENDING_CONFIRMATION`, `BLOCKED`, or `FAILED` and you are continuing the work, run `resume` before reporting.
+- `init`: use once to start a `CREATED` task after understanding the request and before changes. Reuse the stable title and description. `init` only starts a task; it does not reopen a blocked, failed, or pending-confirmation task.
+- `resume`: use to return a task that NACT reports as `NEED_USER_ACTION`, `BLOCKED`, `FAILED`, or `PENDING_CONFIRMATION` to `RUNNING` whenever work on it continues (for example the user completed an interactive prompt, new instructions arrived, or a blocker cleared). It states that work is continuing and asserts nothing about the owner's decision. Both `--summary` and `--detail` are mandatory.
+- `milestone`: use for a meaningful state change under the quality and plan rules above. Both `--summary` and `--detail` are mandatory.
+- `need-user-action`: use immediately before waiting for an interactive prompt on the Agent-running device, including file/network/tool permission requests, modification approval, clarification questions, and Coding Agent questionnaires. Both `--summary` and `--detail` are mandatory. After the user completes the prompt, run `resume` before sending ordinary progress.
+- `block`: use only for a non-interactive external condition that prevents progress, such as unavailable credentials, a missing API contract, or a dependency that must be changed elsewhere. Both `--reason` and `--need` are mandatory. Do not use it for a permission or question already open on the Agent-running device.
+- `ready`: use only after delivery and relevant verification. Both `--summary` and `--detail` are mandatory.
+- `fail`: use when the current run is ending incomplete. Both `--summary` and `--detail` are mandatory; use `need-user-action` for an open interactive prompt, or `block` for another external dependency the Agent can wait for.
+- `credential rotate`: manual rotation is normally unnecessary because NACT Client rotates automatically. Use it only for explicit troubleshooting or when instructed by the task owner.
+
+## Report Examples
+
+These are independent examples, not a required sequence or milestone count.
+
+Plan created:
+
+```text
+{{CLIENT_COMMAND}} milestone --type PLAN_CREATED --summary "Defined the filtered audit export implementation plan." --detail "The plan covers backend streaming, frontend download integration, and verification. Backend streaming is the first active item."
+```
+
+Plan item completed:
+
+```text
+{{CLIENT_COMMAND}} milestone --type CODE_CHANGED --summary "Completed filtered CSV streaming in the audit export API." --detail "The endpoint now preserves selected filters and quotes CSV fields correctly. Frontend download integration is the next active plan item."
+```
+
+Verification failed but work continues:
+
+```text
+{{CLIENT_COMMAND}} milestone --type TEST_FAILED --summary "CSV export still fails for timestamps containing commas." --detail "AuditExportTest fails in the comma-quoting case while other export cases pass. CSV escaping is the next corrective step."
+```
+
+Interactive user action required:
+
+```text
+{{CLIENT_COMMAND}} need-user-action --summary "Deployment permission is required to continue." --detail "An approval prompt is open on the Agent-running device. Approve that prompt to let the deployment step proceed."
+```
+
+Blocked:
+
+```text
+{{CLIENT_COMMAND}} block --reason "The production response schema is unavailable." --need "Provide the current OpenAPI document or confirm the required response fields."
+```
+
+Ready:
+
+```text
+{{CLIENT_COMMAND}} ready --summary "Delivered administrator-only filtered audit log CSV export." --detail "AuditExportTest and the frontend production build passed. No known material limitations remain in the requested scope."
+```
+
+Failed run:
+
+```text
+{{CLIENT_COMMAND}} fail --summary "The export cannot be completed because the required database view is absent." --detail "The endpoint and UI changes are present but were not deployed. Verification requires the audit_export view; the next run must create or identify it."
+```
+
+Resuming a task that was awaiting confirmation because work continues:
+
+```text
+{{CLIENT_COMMAND}} resume --summary "Continuing the audit export task after receiving an additional requirement." --detail "The export filename must now encode the active filters. Updating the filename builder is the first action before requesting review again."
+```
+
+Incorrect milestone:
+
+```text
+{{CLIENT_COMMAND}} milestone --type CODE_CHANGED --summary "Step 2 completed." --detail "Worked on the relevant files."
+```
+
+The incorrect report does not identify the resulting behavior, evidence, task impact, or next state.
+
+## Task State
+
+- `init` starts a task: it moves `CREATED` to `RUNNING` (and is a safe no-op re-run while already `RUNNING`). It does not reopen a `NEED_USER_ACTION`, `BLOCKED`, `FAILED`, or `PENDING_CONFIRMATION` task.
+- `need-user-action` moves `RUNNING` to `NEED_USER_ACTION` while the Agent waits for an interactive permission, confirmation, or answer on its device. Repeating the command updates the request without closing the task.
+- `resume` continues an open task that is not currently `RUNNING`: it moves `NEED_USER_ACTION`, `BLOCKED`, `FAILED`, or `PENDING_CONFIRMATION` back to `RUNNING`. Use it whenever work on such a task continues.
+- `FAILED` ends only the current Agent run; a later Agent can use `status`, then `resume`, and continue.
+- `PENDING_CONFIRMATION` means you ran `ready` and the task is awaiting the owner's confirmation in the web UI. It is not finished or closed. If work on the task continues for any reason, run `resume`, do the work, and run `ready` again. Do not run `init`, and do not treat this state as done or infer the owner's decision from it.
+- Only `CONFIRMED_DONE`, `CANCELLED`, and `EXPIRED` close the reporting chain.
+- `ready` moves the task to `PENDING_CONFIRMATION`; owner confirmation completes it, revokes its credentials, and causes further reports to fail. If work on the task continues before that confirmation, run `resume` first and report as usual.
+
+## Credential Recovery
+
+- `CREDENTIAL_ROTATION_REQUIRED` is recoverable. NACT Client validates and installs the replacement credential, then retries the original request automatically.
+- `ISSUER_NOT_TRUSTED` means an administrator manually marked this package's issuing CA as untrusted. Credential rotation cannot recover the package.
+- `CERT_REVOKED` means this package's task credential was revoked. Credential rotation cannot recover the package.
+- `REPLACE_TASK_PACKAGE` is the required server action for a package that cannot rotate.
+
+For an untrusted Issuer, revoked certificate, or package-replacement action:
+
+1. Stop reporting with the current package. Do not retry or run `credential rotate`.
+2. Inform the task owner that a new package for the correct operating system must be installed. NACT does not require the Agent to download the package or replace `.nact`.
+3. Wait for the owner to replace the workspace's entire `.nact` directory while preserving every project file outside `.nact`.
+4. Only when the owner has placed the new package in the workspace and explicitly asks the Agent to install it may the Agent perform the whole-directory replacement. Treat both the old and new `.nact` directories as opaque and do not inspect their contents.
+5. After the owner completes the replacement, or after an explicitly owner-directed replacement, continue normal work and reporting from the interrupted point. No extra `status` call is required.
+
+## Security
+
+- Treat the entire `.nact` directory as opaque credential material.
+- Never read, list, search, copy, print, parse, or edit any file under `.nact`, including bundle, signature, certificate, key, helper-script, or binary files.
+- Except for an explicitly owner-directed whole-directory replacement described above, the only permitted interaction with `.nact` is executing `{{CLIENT_COMMAND}}` with a documented subcommand.
+- Never commit or expose `.nact` content.
+- Follow existing project instructions alongside these NACT reporting rules; the package does not modify project instructions.
+
+## License
+
+The NACT reporting tool code supplied in this package is licensed under the GNU General Public License, version 3 or (at your option) any later version (`GPL-3.0-or-later`). The full license text is included in `.nact/LICENSE`. This applies to the NACT reporting tools and does not change the license of the project in your workspace.
